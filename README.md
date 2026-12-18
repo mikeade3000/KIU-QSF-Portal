@@ -34,7 +34,8 @@ Where the data lives (in the Google account that deploys the app):
 Verification rules
   * Word .docx made from the template (.doc: Save As .docx first)
   * Section A: all 11 fields filled
-  * At least 9 complete topics and at least "Total Topics Covered" (more allowed, fewer not)
+  * At least 100 complete topics (500 questions / 5 per topic) and at least "Total Topics Covered"
+    (more allowed, fewer not)
   * Each topic: a name, no duplicate names, exactly 5 questions, Q1 labelled "(Compulsory)",
     marks on every question, no placeholder text, no question repeated word-for-word
   * At least 500 questions in total (i.e. at least 100 complete topics of 5)

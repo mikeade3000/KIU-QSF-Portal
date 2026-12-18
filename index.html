@@ -261,13 +261,15 @@
 <script>
 /* ===================== Settings (edit here) ===================== */
 const CONFIG = {
-  MIN_TOPICS: 9,            // the template's minimum number of topics; MORE is allowed, FEWER is not
   QUESTIONS_PER_TOPIC: 5,   // exactly this many questions in every topic (Question 1 compulsory)
   MIN_TOTAL_QUESTIONS: 500, // the whole form must hold at least this many questions (500 and above)
   SCHOOL_CODE: 'SOMAC',
   REQUIRE_MARKS: true       // every question must have marks
 };
 /* ================================================================= */
+// minimum number of topics follows from the question total: 500 questions / 5 per topic = 100 topics.
+// MORE topics are allowed, FEWER are not.
+CONFIG.MIN_TOPICS = Math.ceil(CONFIG.MIN_TOTAL_QUESTIONS / CONFIG.QUESTIONS_PER_TOPIC);
 
 const RULES = [
   'The file is a Word <b>.docx</b> made from the KIU QSF template (older <b>.doc</b> files: open in Word and Save As .docx).',
@@ -478,7 +480,7 @@ function verify(form) {
   // required number of topics
   const declared = parseInt(String(get('topics').v).replace(/[^\d]/g, ''), 10);
   let required = CONFIG.MIN_TOPICS;
-  if (get('topics').v && !isFinite(declared)) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" must be a number (e.g. 9).'); }
+  if (get('topics').v && !isFinite(declared)) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" must be a number (e.g. 100).'); }
   else if (isFinite(declared)) {
     if (declared < CONFIG.MIN_TOPICS) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" is ' + declared + ', but at least ' + CONFIG.MIN_TOPICS + ' topics are required.'); }
     required = Math.max(CONFIG.MIN_TOPICS, declared);
