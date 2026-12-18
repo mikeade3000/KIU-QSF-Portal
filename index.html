@@ -167,7 +167,12 @@
     <div class="card noprint" id="submitCard">
       <h2>Submit to the Question Bank</h2>
       <div id="submitForm">
-        <p class="muted" id="submitHint">The Submit button unlocks when the form passes every check, the marking guide matches, and both HoD boxes are ticked.</p>
+        <p class="muted" id="submitHint">The Submit button unlocks when the form passes every check, the marking guide matches, your department is selected, and both HoD boxes are ticked.</p>
+        <div class="field">
+          <label for="dept">Your department (required): the department that holds these questions</label>
+          <select id="dept"><option value="">— Select your department —</option></select>
+          <span class="muted" id="deptNote"></span>
+        </div>
         <div class="field">
           <label for="email">Your email address (optional, recorded with the submission)</label>
           <input type="email" id="email" placeholder="e.g. jane.okello@kiu.ac.ug" autocomplete="email">
@@ -261,27 +266,31 @@
 <script>
 /* ===================== Settings (edit here) ===================== */
 const CONFIG = {
-  QUESTIONS_PER_TOPIC: 5,   // exactly this many questions in every topic (Question 1 compulsory)
-  MIN_TOTAL_QUESTIONS: 500, // the whole form must hold at least this many questions (500 and above)
+  MIN_TOPICS: 1,            // at least one complete topic; any number of topics is allowed
+  MIN_TOTAL_QUESTIONS: 500, // the whole form must hold at least this many questions (500 and above),
+                            // spread over the topics in any way (e.g. 2 x 250, 10 x 50, 100 x 5)
+  DEPARTMENTS: [            // the lecturer picks one of these when submitting
+    'Department of Information Technology',
+    'Department of Computer Science',
+    'Department of Mathematics and Statistics'
+  ],
   SCHOOL_CODE: 'SOMAC',
   REQUIRE_MARKS: true       // every question must have marks
 };
 /* ================================================================= */
-// minimum number of topics follows from the question total: 500 questions / 5 per topic = 100 topics.
-// MORE topics are allowed, FEWER are not.
-CONFIG.MIN_TOPICS = Math.ceil(CONFIG.MIN_TOTAL_QUESTIONS / CONFIG.QUESTIONS_PER_TOPIC);
 
 const RULES = [
   'The file is a Word <b>.docx</b> made from the KIU QSF template (older <b>.doc</b> files: open in Word and Save As .docx).',
   'Every field in <b>Section A</b> is filled: Programme, Course Code, Course Title, Academic Year, Level, Semester, Lecturer (Full Name), School, Department, Total Topics Covered, Date of Submission.',
-  'At least <b>' + CONFIG.MIN_TOPICS + ' topics</b> are completed, and at least as many as stated in "Total Topics Covered". More topics are allowed; fewer are not.',
+  'The questions are arranged under <b>topics</b>: any number of topics is allowed (for example 2 topics of 250 questions, or 10 topics of 50), as long as every topic in the form is complete and at least as many topics are completed as stated in "Total Topics Covered".',
   'Every topic has a <b>topic name</b>, and no two topics share the same name.',
-  'Every topic has <b>exactly ' + CONFIG.QUESTIONS_PER_TOPIC + ' questions</b>, with Question 1 still marked "(Compulsory)".',
-  'The form holds <b>at least ' + CONFIG.MIN_TOTAL_QUESTIONS + ' questions</b> in total (that is at least ' + Math.ceil(CONFIG.MIN_TOTAL_QUESTIONS / CONFIG.QUESTIONS_PER_TOPIC) + ' complete topics of ' + CONFIG.QUESTIONS_PER_TOPIC + ' questions).',
+  'Every topic has <b>at least one question</b> (any number per topic), with Question 1 still marked "(Compulsory)".',
+  'The form holds <b>at least ' + CONFIG.MIN_TOTAL_QUESTIONS + ' questions</b> in total, across all its topics.',
   'Every question has <b>marks</b> (a number greater than 0).',
   'No question is repeated word-for-word anywhere in the form (the app deletes repeats, leaving that topic short).',
   'No placeholder text is left in a question cell (e.g. "Type question here", "...", "N/A").',
   'You confirm that your <b>Head of Department has moderated the unit</b> for upload, and <b>has moderated the questions</b> for submission to the Question Bank (two tick boxes on the report).',
+  'You select the <b>department</b> that owns the questions: ' + CONFIG.DEPARTMENTS.join(', ') + '.',
   'A <b>marking guide</b> (.docx) is uploaded with the form, and its number of answers <b>equals the number of questions</b> in the form.'
 ];
 document.getElementById('rulesList').innerHTML = RULES.map(r => '<li>' + r + '</li>').join('');
@@ -480,7 +489,7 @@ function verify(form) {
   // required number of topics
   const declared = parseInt(String(get('topics').v).replace(/[^\d]/g, ''), 10);
   let required = CONFIG.MIN_TOPICS;
-  if (get('topics').v && !isFinite(declared)) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" must be a number (e.g. 100).'); }
+  if (get('topics').v && !isFinite(declared)) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" must be a number (e.g. 10).'); }
   else if (isFinite(declared)) {
     if (declared < CONFIG.MIN_TOPICS) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" is ' + declared + ', but at least ' + CONFIG.MIN_TOPICS + ' topics are required.'); }
     required = Math.max(CONFIG.MIN_TOPICS, declared);
@@ -501,7 +510,7 @@ function verify(form) {
       else seenName.set(key, t.label);
     }
     if (t.map.marks < 0) issues.push('the "Marks" column is missing from the question table');
-    if (n !== CONFIG.QUESTIONS_PER_TOPIC) issues.push('has ' + n + ' question' + (n !== 1 ? 's' : '') + '; exactly ' + CONFIG.QUESTIONS_PER_TOPIC + ' are required');
+    if (n < 1) issues.push('has no questions');
     if (t.emptySlots.length) issues.push('question' + (t.emptySlots.length > 1 ? 's ' : ' ') + t.emptySlots.join(', ') + ' ' + (t.emptySlots.length > 1 ? 'are' : 'is') + ' empty');
     if (t.placeholders.length) issues.push('question' + (t.placeholders.length > 1 ? 's ' : ' ') + t.placeholders.join(', ') + ' still contain' + (t.placeholders.length > 1 ? '' : 's') + ' placeholder text');
     if (!t.compulsoryLabel && n) issues.push('Question 1 is no longer labelled "1 (Compulsory)". Do not edit the # column');
@@ -525,14 +534,14 @@ function verify(form) {
   const started = rows.filter(r => r.status !== 'blank').length;
   rows.filter(r => r.status === 'blank').forEach(r => Wn.push(r.t.label + ' is blank and will be ignored.'));
   if (!form.topics.length) E.push('No question tables were found. Use the official KIU QSF template and keep the "# | Question | Marks" heading row.');
-  if (complete < required) {
-    E.unshift('Only ' + complete + ' complete topic' + (complete !== 1 ? 's' : '') + ' found; at least ' + required + ' are required' +
+  if (form.topics.length && complete < required) {
+    E.unshift((complete ? 'Only ' + complete : 'No') + ' complete topic' + (complete !== 1 ? 's' : '') + ' found; at least ' + required + (required !== 1 ? ' are' : ' is') + ' required' +
       (isFinite(declared) && declared > CONFIG.MIN_TOPICS ? ' (you declared ' + declared + ' in "Total Topics Covered")' : '') + '.');
   }
   const totalQ = rows.filter(r => r.status === 'ok').reduce((s, r) => s + r.n, 0);
   if (form.topics.length && totalQ < CONFIG.MIN_TOTAL_QUESTIONS)
     E.unshift('The form has ' + totalQ + ' question' + (totalQ !== 1 ? 's' : '') + ' in complete topics; at least ' + CONFIG.MIN_TOTAL_QUESTIONS +
-      ' are required (' + Math.ceil(CONFIG.MIN_TOTAL_QUESTIONS / CONFIG.QUESTIONS_PER_TOPIC) + ' complete topics of ' + CONFIG.QUESTIONS_PER_TOPIC + ').');
+      ' are required (in any number of topics).');
   if (isFinite(declared) && started > declared) Wn.push(started + ' topics were filled in but "Total Topics Covered" says ' + declared + '. Extra topics are allowed; consider updating the number.');
 
   // marks consistency across questions (balanced papers)
@@ -562,7 +571,7 @@ function renderVerdict() {
   else if (!hodOK) { cls = 'pending'; head = '⏳ TEMPLATE PASSED — awaiting HoD moderation confirmation (' + missing.join('; ') + ')'; }
   else { cls = 'pass'; head = '✔ READY TO SUBMIT — all requirements are met and HoD moderation is confirmed'; }
   v.className = 'verdict ' + cls;
-  v.innerHTML = head + '<small>' + esc(fileName) + ' · ' + res.complete + ' complete topic' + (res.complete !== 1 ? 's' : '') + ' (minimum ' + res.required + ') · ' + (res.totalQ || 0) + ' questions (minimum ' + CONFIG.MIN_TOTAL_QUESTIONS + ')' +
+  v.innerHTML = head + '<small>' + esc(fileName) + ' · ' + res.complete + ' complete topic' + (res.complete !== 1 ? 's' : '') + ' · ' + (res.totalQ || 0) + ' questions (minimum ' + CONFIG.MIN_TOTAL_QUESTIONS + ')' +
     (!filePass && !hodOK ? ' · HoD moderation still to be confirmed' : '') + '</small>';
 }
 hodUnit.addEventListener('change', renderVerdict);
@@ -584,7 +593,7 @@ function render(fileName, res, file) {
     res.hdrRows.map(r => '<tr><td>' + esc(r.label) + '</td><td>' + (esc(r.v) || '<span class="muted">(empty)</span>') + '</td><td>' + tagOf(r.st) + '</td></tr>').join('');
   document.getElementById('topicTbl').innerHTML = '<tr><th>Block</th><th>Topic name</th><th>Questions</th><th>Marks</th><th>Status</th></tr>' +
     (res.rows.length ? res.rows.map(r => '<tr><td>' + esc(r.t.label) + '</td><td>' + (esc(r.t.name) || '<span class="muted">(none)</span>') +
-      (r.notes && r.notes.length ? '<div class="muted">' + esc(r.notes.join('; ')) + '</div>' : '') + '</td><td>' + r.n + ' / ' + CONFIG.QUESTIONS_PER_TOPIC +
+      (r.notes && r.notes.length ? '<div class="muted">' + esc(r.notes.join('; ')) + '</div>' : '') + '</td><td>' + r.n +
       '</td><td>' + (r.total || '–') + '</td><td>' + tagOf(r.status) + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No topic tables found.</td></tr>');
   document.getElementById('stamp').textContent = 'Checked on ' + new Date().toLocaleString() + ' · KIU QSF Portal';
   document.getElementById('result').style.display = 'block';
@@ -723,15 +732,25 @@ function saveBlob(blob, name) {
 const busy = (btn, on, label) => { if (on) { btn.dataset.label = btn.textContent; btn.innerHTML = '<span class="spin"></span>' + esc(label || 'Working…'); btn.disabled = true; } else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; } };
 
 /* ===================== Lecturer: submit ===================== */
+const deptSel = document.getElementById('dept');
+deptSel.innerHTML = '<option value="">— Select your department —</option>' + CONFIG.DEPARTMENTS.map(d => '<option>' + esc(d) + '</option>').join('');
+function deptNote() {
+  const formDept = last && last.res && last.res.hdrRows ? ((last.res.hdrRows.find(r => r.k === 'department') || {}).v || '').trim() : '';
+  const n = document.getElementById('deptNote');
+  const key = x => x.toLowerCase().replace(/^department of\s+/, '').replace(/&/g, 'and').replace(/[^a-z]+/g, '');
+  n.textContent = (deptSel.value && formDept && key(formDept) !== key(deptSel.value))
+    ? 'Note: the form\'s Section A says "' + formDept + '". The department selected here is the one recorded with the submission.' : '';
+}
+deptSel.addEventListener('change', () => { deptNote(); updateSubmit(); });
 const submitBtn = document.getElementById('submitBtn'), submitStatus = document.getElementById('submitStatus');
 function updateSubmit() {
   const formOK = !!(last && last.file && last.res.E.length === 0);
   const guideOK = !!(guide && guide.ok && guide.answers === formQuestionCount());
-  const ready = formOK && guideOK && hodUnit.checked && hodBank.checked;
+  const ready = formOK && guideOK && !!deptSel.value && hodUnit.checked && hodBank.checked;
   submitBtn.disabled = !ready;
   document.getElementById('submitHint').textContent = ready
     ? 'Everything is in order. Submit to send this form and its marking guide to the Question Bank.'
-    : 'The Submit button unlocks when the form passes every check, the marking guide matches (' + (guide ? guide.answers : 0) + ' of ' + formQuestionCount() + ' answers), and both HoD boxes are ticked.';
+    : 'The Submit button unlocks when the form passes every check, the marking guide matches (' + (guide ? guide.answers : 0) + ' of ' + formQuestionCount() + ' answers), your department is selected, and both HoD boxes are ticked.';
 }
 hodUnit.addEventListener('change', updateSubmit);
 hodBank.addEventListener('change', updateSubmit);
@@ -746,7 +765,7 @@ submitBtn.onclick = async () => {
     const payload = {
       fileName: file.name, base64: bufToB64(await file.arrayBuffer()), verified: true,
       hodUnit: hodUnit.checked, hodBank: hodBank.checked, email,
-      meta: { code: hv('code'), title: hv('title'), programme: hv('programme'), department: hv('department'), school: hv('school'),
+      meta: { code: hv('code'), title: hv('title'), programme: hv('programme'), department: deptSel.value, formDepartment: hv('department'), school: hv('school'),
         academicYear: hv('academicYear'), semester: hv('semester'), level: hv('level'), lecturer: hv('lecturer'),
         topics: counted.length, questions: counted.reduce((s, r) => s + r.n, 0), guideAnswers: guide.answers },
       guide: { fileName: guide.fileName, base64: bufToB64(await guide.file.arrayBuffer()) }
@@ -766,7 +785,7 @@ submitBtn.onclick = async () => {
 function resetSubmit() {
   document.getElementById('submitForm').style.display = 'block';
   document.getElementById('receipt').style.display = 'none';
-  submitStatus.textContent = ''; updateSubmit();
+  submitStatus.textContent = ''; deptNote(); updateSubmit();
 }
 
 /* ===================== Admin ===================== */
