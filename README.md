@@ -15,6 +15,8 @@ Two tabs on one link:
 LECTURER: VERIFY & SUBMIT
   1. Choose the completed Question Submission Form (.docx). It is checked in the browser.
      Then upload the marking guide (.docx); its answers must equal the number of questions.
+     Select the department that holds the questions (Information Technology, Computer Science,
+     or Mathematics and Statistics); it is recorded in the Department column of the log.
   2. Fix any errors shown, then tick the two Head of Department moderation boxes.
   3. Press "Submit to the Question Bank" (unlocks only when the form passes every check
      and both boxes are ticked). An optional email can be recorded.
@@ -34,11 +36,8 @@ Where the data lives (in the Google account that deploys the app):
 Verification rules
   * Word .docx made from the template (.doc: Save As .docx first)
   * Section A: all 11 fields filled
-  * At least 100 complete topics (500 questions / 5 per topic) and at least "Total Topics Covered"
-    (more allowed, fewer not)
-  * Each topic: a name, no duplicate names, exactly 5 questions, Q1 labelled "(Compulsory)",
-    marks on every question, no placeholder text, no question repeated word-for-word
-  * At least 500 questions in total (i.e. at least 100 complete topics of 5)
+  * Any number of topics (at least 1, and at least "Total Topics Covered"); more topics are allowed
+  * At least 500 questions in total, spread over the topics in any way (e.g. 2 x 250, 10 x 50)
   * A marking guide (.docx) is uploaded with the form, and its number of answers equals the
     number of questions (tables headed "# | Answer | Marks", one block per topic, same order).
     The guide is stored next to the form and listed/downloadable in the Admin tab.

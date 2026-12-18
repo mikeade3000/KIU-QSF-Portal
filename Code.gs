@@ -21,7 +21,9 @@ const FOLDER_NAME = 'KIU QSF Submissions';
 const SHEET_NAME = 'KIU QSF Submissions Log';
 const MAX_BYTES = 15 * 1024 * 1024;                 // largest .docx accepted (15 MB)
 const ADMIN_SESSION_SECONDS = 6 * 60 * 60;          // admin stays signed in for 6 hours
-const MIN_TOTAL_QUESTIONS = 500;                    // a submission must hold at least this many questions
+const MIN_TOTAL_QUESTIONS = 500;                    // a submission must hold at least this many questions (any number of topics)
+const DEPARTMENTS = ['Department of Information Technology', 'Department of Computer Science',
+  'Department of Mathematics and Statistics'];       // must match CONFIG.DEPARTMENTS in Index.html
 const HEADERS = ['Reference', 'Submitted At', 'Status', 'Course Code', 'Course Title', 'Programme', 'Department',
   'School', 'Academic Year', 'Semester', 'Level', 'Lecturer', 'Lecturer Email', 'Topics', 'Questions',
   'HoD Moderated Unit', 'HoD Moderated Questions', 'Original File Name', 'Stored File Name', 'File ID', 'File Link',
@@ -120,6 +122,8 @@ function submitForm(payload) {
   ['code', 'title', 'lecturer'].forEach(k => { if (!String(m[k] || '').trim()) throw new Error('Course details are incomplete (' + k + ').'); });
 
   const nQ = Number(m.questions) || 0, nA = Number(m.guideAnswers) || 0;
+  if (DEPARTMENTS.indexOf(String(m.department || '')) < 0) throw new Error('Please select your department (' + DEPARTMENTS.join(', ') + ').');
+  if (!(Number(m.topics) >= 1)) throw new Error('The form has no complete topics.');
   if (nQ < MIN_TOTAL_QUESTIONS) throw new Error('The form has ' + nQ + ' questions; at least ' + MIN_TOTAL_QUESTIONS + ' are required.');
   const guide = payload.guide || {};
   if (!/\.docx$/i.test(guide.fileName || '')) throw new Error('Please attach the marking guide as a Word .docx file.');
