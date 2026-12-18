@@ -45,7 +45,11 @@
   #drop.over{background:#f6e9c6;border-style:solid}
   #drop strong{color:var(--navy);font-size:20px}
   #drop .icon{font-size:34px;display:block;margin-bottom:6px}
-  #file{display:none}
+  #file,#gfile{display:none}
+  #gdrop{display:block;border:2px dashed var(--gold);border-radius:12px;padding:22px 16px;text-align:center;cursor:pointer;background:linear-gradient(180deg,#fffaf0,#fbf3df)}
+  #gdrop.over{background:#f6e9c6;border-style:solid}
+  #gdrop strong{color:var(--navy);font-size:18px}
+  #gdrop .icon{font-size:28px;display:block;margin-bottom:4px}
   .verdict{border-radius:14px;padding:18px 22px;font-size:21px;font-weight:700;margin-bottom:18px;box-shadow:0 18px 40px rgba(3,10,30,.35);border:1px solid;border-left-width:8px}
   .verdict small{display:block;font-weight:400;font-size:15.5px;margin-top:4px;font-style:italic}
   .verdict.pass{background:#effaf2;color:var(--ok);border-color:#8fcfa4}
@@ -146,10 +150,24 @@
       <label class="chk"><input type="checkbox" id="hodBank"><span>I confirm that my <b>Head of Department has moderated these questions</b> for submission to the Question Bank.</span></label>
       <p class="muted" id="hodNote"></p>
     </div>
+    <div class="card" id="guideCard">
+      <h2>Marking guide — required</h2>
+      <p class="muted">Upload the marking guide (.docx) for this form. It must contain <b>one answer for every question</b>: the number of answers must equal the number of questions in the form (<b id="guideNeed">0</b>). Use a table with a heading row such as <b># | Answer | Marks</b>, one block per topic, in the same order as the form.</p>
+      <label id="gdrop" class="noprint" for="gfile">
+        <span class="icon">📝</span><strong>Click to choose</strong> or drag and drop the marking guide here<br>
+        <span class="muted">Checked inside your browser, like the form.</span>
+      </label>
+      <input type="file" id="gfile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <div id="guideResult" style="display:none;margin-top:14px">
+        <div class="verdict" id="guideVerdict" style="font-size:18px"></div>
+        <ul class="msgs" id="guideMsgs"></ul>
+        <div class="tblwrap"><table id="guideTbl"></table></div>
+      </div>
+    </div>
     <div class="card noprint" id="submitCard">
       <h2>Submit to the Question Bank</h2>
       <div id="submitForm">
-        <p class="muted" id="submitHint">The Submit button unlocks when the form passes every check and both HoD boxes are ticked.</p>
+        <p class="muted" id="submitHint">The Submit button unlocks when the form passes every check, the marking guide matches, and both HoD boxes are ticked.</p>
         <div class="field">
           <label for="email">Your email address (optional, recorded with the submission)</label>
           <input type="email" id="email" placeholder="e.g. jane.okello@kiu.ac.ug" autocomplete="email">
@@ -243,12 +261,15 @@
 <script>
 /* ===================== Settings (edit here) ===================== */
 const CONFIG = {
-  MIN_TOPICS: 9,            // the template's minimum number of topics; MORE is allowed, FEWER is not
   QUESTIONS_PER_TOPIC: 5,   // exactly this many questions in every topic (Question 1 compulsory)
+  MIN_TOTAL_QUESTIONS: 500, // the whole form must hold at least this many questions (500 and above)
   SCHOOL_CODE: 'SOMAC',
   REQUIRE_MARKS: true       // every question must have marks
 };
 /* ================================================================= */
+// minimum number of topics follows from the question total: 500 questions / 5 per topic = 100 topics.
+// MORE topics are allowed, FEWER are not.
+CONFIG.MIN_TOPICS = Math.ceil(CONFIG.MIN_TOTAL_QUESTIONS / CONFIG.QUESTIONS_PER_TOPIC);
 
 const RULES = [
   'The file is a Word <b>.docx</b> made from the KIU QSF template (older <b>.doc</b> files: open in Word and Save As .docx).',
@@ -256,10 +277,12 @@ const RULES = [
   'At least <b>' + CONFIG.MIN_TOPICS + ' topics</b> are completed, and at least as many as stated in "Total Topics Covered". More topics are allowed; fewer are not.',
   'Every topic has a <b>topic name</b>, and no two topics share the same name.',
   'Every topic has <b>exactly ' + CONFIG.QUESTIONS_PER_TOPIC + ' questions</b>, with Question 1 still marked "(Compulsory)".',
+  'The form holds <b>at least ' + CONFIG.MIN_TOTAL_QUESTIONS + ' questions</b> in total (that is at least ' + Math.ceil(CONFIG.MIN_TOTAL_QUESTIONS / CONFIG.QUESTIONS_PER_TOPIC) + ' complete topics of ' + CONFIG.QUESTIONS_PER_TOPIC + ' questions).',
   'Every question has <b>marks</b> (a number greater than 0).',
   'No question is repeated word-for-word anywhere in the form (the app deletes repeats, leaving that topic short).',
   'No placeholder text is left in a question cell (e.g. "Type question here", "...", "N/A").',
-  'You confirm that your <b>Head of Department has moderated the unit</b> for upload, and <b>has moderated the questions</b> for submission to the Question Bank (two tick boxes on the report).'
+  'You confirm that your <b>Head of Department has moderated the unit</b> for upload, and <b>has moderated the questions</b> for submission to the Question Bank (two tick boxes on the report).',
+  'A <b>marking guide</b> (.docx) is uploaded with the form, and its number of answers <b>equals the number of questions</b> in the form.'
 ];
 document.getElementById('rulesList').innerHTML = RULES.map(r => '<li>' + r + '</li>').join('');
 
@@ -327,6 +350,16 @@ function questionColumns(tr) {
   return { num, q, marks };
 }
 
+// marking guide tables: prefer an Answer / Solution column; fall back to the template's Question column
+function guideColumns(tr) {
+  const hs = cellsOf(tr).map(c => norm(textOf(c)));
+  const a = hs.findIndex(h => /\b(answers?|solutions?|marking guide|marking scheme|model answers?|expected (answers?|responses?)|suggested answers?|key points|answer key)\b/.test(h));
+  if (a < 0) return questionColumns(tr);
+  const num = hs.findIndex(h => /^(#|no|nos|s\/?n|sn|q no|qn|q|number|question no|question number|qno|item no|question)$/.test(h));
+  const marks = hs.findIndex(h => /mark|score|point|^max|^allocation/.test(h));
+  return { num: num === a ? -1 : num, q: a, marks: marks === a ? -1 : marks };
+}
+
 const HEADER_FIELDS = [
   ['programme', 'Programme', /^(programme|program|programme of study|programme name)$/],
   ['code', 'Course Code', /^(course|course unit|module|unit) code$/],
@@ -342,7 +375,8 @@ const HEADER_FIELDS = [
 ];
 
 /* ---------- read the form ---------- */
-function readForm(docXml) {
+function readForm(docXml, colsFn) {
+  colsFn = colsFn || questionColumns;
   const doc = new DOMParser().parseFromString(docXml, 'application/xml');
   const body = doc.getElementsByTagNameNS(W, 'body')[0];
   if (!body) throw new Error('This file has no readable Word document body.');
@@ -373,7 +407,7 @@ function readForm(docXml) {
     let seg = null;
     for (let ri = 0; ri < rs.length; ri++) {
       const cs = cellsOf(rs[ri]); const k0 = textOf(cs[0] || rs[ri]);
-      let hm = questionColumns(rs[ri]);
+      let hm = colsFn(rs[ri]);
       if (hm && ri > 0 && (cs.some(c => /^\s*\d+(?:\.\d+)?\s*$/.test(textOf(c))) || hm.marks === hm.q)) hm = null;
       if (!hm && cs.length >= 2 && TOPIC_KEY.test(k0)) {
         const nm = textOf(cs[1]).replace(/\s+/g, ' ').trim();
@@ -446,7 +480,7 @@ function verify(form) {
   // required number of topics
   const declared = parseInt(String(get('topics').v).replace(/[^\d]/g, ''), 10);
   let required = CONFIG.MIN_TOPICS;
-  if (get('topics').v && !isFinite(declared)) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" must be a number (e.g. 9).'); }
+  if (get('topics').v && !isFinite(declared)) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" must be a number (e.g. 100).'); }
   else if (isFinite(declared)) {
     if (declared < CONFIG.MIN_TOPICS) { get('topics').st = 'bad'; E.push('Section A: "Total Topics Covered" is ' + declared + ', but at least ' + CONFIG.MIN_TOPICS + ' topics are required.'); }
     required = Math.max(CONFIG.MIN_TOPICS, declared);
@@ -495,6 +529,10 @@ function verify(form) {
     E.unshift('Only ' + complete + ' complete topic' + (complete !== 1 ? 's' : '') + ' found; at least ' + required + ' are required' +
       (isFinite(declared) && declared > CONFIG.MIN_TOPICS ? ' (you declared ' + declared + ' in "Total Topics Covered")' : '') + '.');
   }
+  const totalQ = rows.filter(r => r.status === 'ok').reduce((s, r) => s + r.n, 0);
+  if (form.topics.length && totalQ < CONFIG.MIN_TOTAL_QUESTIONS)
+    E.unshift('The form has ' + totalQ + ' question' + (totalQ !== 1 ? 's' : '') + ' in complete topics; at least ' + CONFIG.MIN_TOTAL_QUESTIONS +
+      ' are required (' + Math.ceil(CONFIG.MIN_TOTAL_QUESTIONS / CONFIG.QUESTIONS_PER_TOPIC) + ' complete topics of ' + CONFIG.QUESTIONS_PER_TOPIC + ').');
   if (isFinite(declared) && started > declared) Wn.push(started + ' topics were filled in but "Total Topics Covered" says ' + declared + '. Extra topics are allowed; consider updating the number.');
 
   // marks consistency across questions (balanced papers)
@@ -502,7 +540,7 @@ function verify(form) {
   const distinct = Array.from(new Set(marks));
   if (distinct.length > 1) Wn.push('Questions carry different marks (' + distinct.sort((a, b) => a - b).join(', ') + '). Papers are balanced automatically, but equal marks give the fairest papers.');
 
-  return { E, Wn, hdrRows, rows, required, complete, declared };
+  return { E, Wn, hdrRows, rows, required, complete, declared, totalQ };
 }
 
 /* ---------- render ---------- */
@@ -524,7 +562,7 @@ function renderVerdict() {
   else if (!hodOK) { cls = 'pending'; head = '⏳ TEMPLATE PASSED — awaiting HoD moderation confirmation (' + missing.join('; ') + ')'; }
   else { cls = 'pass'; head = '✔ READY TO SUBMIT — all requirements are met and HoD moderation is confirmed'; }
   v.className = 'verdict ' + cls;
-  v.innerHTML = head + '<small>' + esc(fileName) + ' · ' + res.complete + ' complete topic' + (res.complete !== 1 ? 's' : '') + ' (minimum ' + res.required + ')' +
+  v.innerHTML = head + '<small>' + esc(fileName) + ' · ' + res.complete + ' complete topic' + (res.complete !== 1 ? 's' : '') + ' (minimum ' + res.required + ') · ' + (res.totalQ || 0) + ' questions (minimum ' + CONFIG.MIN_TOTAL_QUESTIONS + ')' +
     (!filePass && !hodOK ? ' · HoD moderation still to be confirmed' : '') + '</small>';
 }
 hodUnit.addEventListener('change', renderVerdict);
@@ -533,6 +571,7 @@ hodBank.addEventListener('change', renderVerdict);
 function render(fileName, res, file) {
   last = { fileName, res, file: file || null };
   hodUnit.checked = false; hodBank.checked = false;   // confirm afresh for every file
+  resetGuide();
   renderVerdict();
   resetSubmit();
   const list = (id, arr, cls, emptyMsg) => {
@@ -565,7 +604,7 @@ async function check(file) {
     const res = verify(readForm(await part.async('string')));
     render(file.name, res, file);
   } catch (err) {
-    render(file.name, { E: [err.message || String(err)], Wn: [], hdrRows: [], rows: [], required: CONFIG.MIN_TOPICS, complete: 0 });
+    render(file.name, { E: [err.message || String(err)], Wn: [], hdrRows: [], rows: [], required: CONFIG.MIN_TOPICS, complete: 0, totalQ: 0 });
   }
 }
 
@@ -576,6 +615,68 @@ input.addEventListener('change', () => { if (input.files[0]) check(input.files[0
 drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) check(f); });
 document.getElementById('again').onclick = () => { input.value = ''; document.getElementById('result').style.display = 'none'; document.getElementById('pick').style.display = 'block'; };
 document.getElementById('print').onclick = () => window.print();
+
+/* ===================== Marking guide ===================== */
+let guide = null;   // {file, fileName, answers, ok}
+const gfile = document.getElementById('gfile'), gdrop = document.getElementById('gdrop');
+function formTopics() { return last && last.res && last.res.rows ? last.res.rows.filter(r => r.status !== 'blank') : []; }
+function formQuestionCount() { return last && last.res ? (last.res.totalQ || 0) : 0; }
+function resetGuide() {
+  guide = null; gfile.value = '';
+  document.getElementById('guideResult').style.display = 'none';
+  document.getElementById('guideNeed').textContent = formQuestionCount();
+}
+async function checkGuide(file) {
+  const E = [], Wn = []; let gtopics = [], answers = 0;
+  try {
+    if (!/\.docx$/i.test(file.name)) throw new Error(/\.doc$/i.test(file.name)
+      ? 'The marking guide is an older .doc file. Open it in Word and Save As .docx, then upload again.'
+      : 'Please choose the marking guide as a Word .docx file.');
+    if (typeof JSZip === 'undefined') throw new Error('The checker could not load (no internet connection?). Refresh the page and try again.');
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const part = zip.file('word/document.xml');
+    if (!part) throw new Error('The marking guide is not a valid Word document (word/document.xml is missing).');
+    const g = readForm(await part.async('string'), guideColumns);
+    for (const t of g.topics) { if (t.questions.length || t.name) gtopics.push(t); }
+    answers = gtopics.reduce((s, t) => s + t.questions.length, 0);
+    if (!g.topics.length) E.push('No answer tables were found in the marking guide. Use a table with a heading row such as "# | Answer | Marks".');
+    gtopics.forEach(t => {
+      if (t.emptySlots.length) Wn.push(t.label + (t.name ? ' (' + t.name + ')' : '') + ': answer' + (t.emptySlots.length > 1 ? 's ' : ' ') + t.emptySlots.join(', ') + ' ' + (t.emptySlots.length > 1 ? 'are' : 'is') + ' empty.');
+      if (t.placeholders.length) Wn.push(t.label + (t.name ? ' (' + t.name + ')' : '') + ': answer' + (t.placeholders.length > 1 ? 's ' : ' ') + t.placeholders.join(', ') + ' still contain placeholder text.');
+    });
+  } catch (err) { E.push(err.message || String(err)); }
+
+  const need = formQuestionCount();
+  if (!E.length && answers !== need)
+    E.push('The marking guide has ' + answers + ' answer' + (answers !== 1 ? 's' : '') + ', but the form has ' + need + ' question' + (need !== 1 ? 's' : '') + '. The numbers must be equal (' + (answers < need ? (need - answers) + ' missing' : (answers - need) + ' too many') + ').');
+  // topic-by-topic comparison (guidance only; the total is what must match)
+  const ft = formTopics();
+  const n = Math.max(ft.length, gtopics.length);
+  if (gtopics.length && ft.length && gtopics.length !== ft.length)
+    Wn.push('The marking guide has ' + gtopics.length + ' topic block' + (gtopics.length !== 1 ? 's' : '') + ' but the form has ' + ft.length + '. Keep the same topics in the same order.');
+  const rowsHtml = [];
+  for (let i = 0; i < n; i++) {
+    const f = ft[i], g = gtopics[i];
+    const fq = f ? f.n : 0, ga = g ? g.questions.length : 0;
+    if (f && g && fq !== ga) Wn.push((f.t.label) + (f.t.name ? ' (' + f.t.name + ')' : '') + ': ' + fq + ' question' + (fq !== 1 ? 's' : '') + ' in the form but ' + ga + ' answer' + (ga !== 1 ? 's' : '') + ' in the guide.');
+    rowsHtml.push('<tr><td>' + esc(f ? f.t.label : g.label) + '</td><td>' + (esc(f ? f.t.name : (g.name || '')) || '<span class="muted">(none)</span>') + '</td><td>' + (f ? fq : '–') + '</td><td>' + (g ? ga : '–') + '</td><td>' +
+      (f && g && fq === ga ? '<span class="tag ok">OK</span>' : '<span class="tag warn">Check</span>') + '</td></tr>');
+  }
+  guide = { file, fileName: file.name, answers, ok: E.length === 0 };
+  const v = document.getElementById('guideVerdict');
+  v.className = 'verdict ' + (guide.ok ? 'pass' : 'fail');
+  v.innerHTML = (guide.ok ? '✔ Marking guide matches — ' : '✖ Marking guide does not match — ') + answers + ' answer' + (answers !== 1 ? 's' : '') + ' for ' + need + ' question' + (need !== 1 ? 's' : '') +
+    '<small>' + esc(file.name) + '</small>';
+  document.getElementById('guideMsgs').innerHTML = E.map(x => '<li class="e">' + esc(x) + '</li>').join('') + Wn.map(x => '<li class="w">' + esc(x) + '</li>').join('');
+  document.getElementById('guideTbl').innerHTML = rowsHtml.length
+    ? '<tr><th>Block</th><th>Topic name</th><th>Questions (form)</th><th>Answers (guide)</th><th>Status</th></tr>' + rowsHtml.join('') : '';
+  document.getElementById('guideResult').style.display = 'block';
+  updateSubmit();
+}
+gfile.addEventListener('change', () => { if (gfile.files[0]) checkGuide(gfile.files[0]); });
+['dragenter', 'dragover'].forEach(ev => gdrop.addEventListener(ev, e => { e.preventDefault(); gdrop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => gdrop.addEventListener(ev, e => { e.preventDefault(); gdrop.classList.remove('over'); }));
+gdrop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) checkGuide(f); });
 
 /* ===================== Tabs ===================== */
 const tabBtns = Array.from(document.querySelectorAll('nav.tabs button'));
@@ -624,11 +725,13 @@ const busy = (btn, on, label) => { if (on) { btn.dataset.label = btn.textContent
 /* ===================== Lecturer: submit ===================== */
 const submitBtn = document.getElementById('submitBtn'), submitStatus = document.getElementById('submitStatus');
 function updateSubmit() {
-  const ready = !!(last && last.file && last.res.E.length === 0 && hodUnit.checked && hodBank.checked);
+  const formOK = !!(last && last.file && last.res.E.length === 0);
+  const guideOK = !!(guide && guide.ok && guide.answers === formQuestionCount());
+  const ready = formOK && guideOK && hodUnit.checked && hodBank.checked;
   submitBtn.disabled = !ready;
   document.getElementById('submitHint').textContent = ready
-    ? 'Everything is in order. Submit to send this form to the Question Bank.'
-    : 'The Submit button unlocks when the form passes every check and both HoD boxes are ticked.';
+    ? 'Everything is in order. Submit to send this form and its marking guide to the Question Bank.'
+    : 'The Submit button unlocks when the form passes every check, the marking guide matches (' + (guide ? guide.answers : 0) + ' of ' + formQuestionCount() + ' answers), and both HoD boxes are ticked.';
 }
 hodUnit.addEventListener('change', updateSubmit);
 hodBank.addEventListener('change', updateSubmit);
@@ -645,13 +748,14 @@ submitBtn.onclick = async () => {
       hodUnit: hodUnit.checked, hodBank: hodBank.checked, email,
       meta: { code: hv('code'), title: hv('title'), programme: hv('programme'), department: hv('department'), school: hv('school'),
         academicYear: hv('academicYear'), semester: hv('semester'), level: hv('level'), lecturer: hv('lecturer'),
-        topics: counted.length, questions: counted.reduce((s, r) => s + r.n, 0) }
+        topics: counted.length, questions: counted.reduce((s, r) => s + r.n, 0), guideAnswers: guide.answers },
+      guide: { fileName: guide.fileName, base64: bufToB64(await guide.file.arrayBuffer()) }
     };
     const r = await gs('submitForm', payload);
     document.getElementById('submitForm').style.display = 'none';
     const rc = document.getElementById('receipt'); rc.style.display = 'block';
     rc.innerHTML = '<b>✔ Submitted successfully on ' + esc(r.at) + '.</b><br>Your submission reference:<div class="ref">' + esc(r.ref) + '</div>' +
-      '<span class="muted">Keep this reference. Print or save this page as PDF for your records. Stored as: ' + esc(r.storedName) + '</span>';
+      '<span class="muted">Keep this reference. Print or save this page as PDF for your records. Stored as: ' + esc(r.storedName) + (r.guideStoredName ? ' and ' + esc(r.guideStoredName) : '') + '</span>';
     document.getElementById('stamp').textContent += ' · Submitted: ' + r.ref;
   } catch (e) {
     busy(submitBtn, false); submitStatus.className = 'status err'; submitStatus.textContent = e.message;
@@ -713,13 +817,14 @@ function drawSubs() {
   document.getElementById('stShown').textContent = rows.length;
   const t = document.getElementById('subTbl');
   if (!rows.length) { t.innerHTML = '<tr><td class="muted">' + (allRows.length ? 'No submissions match the filters.' : 'No submissions yet.') + '</td></tr>'; return; }
-  t.innerHTML = '<tr><th><input type="checkbox" id="selAll" checked title="Select all"></th><th>Submitted</th><th>Course</th><th>Lecturer</th><th>Department</th><th>Year · Sem</th><th>Topics / Qs</th><th>Status</th><th></th></tr>' +
-    rows.map(r => '<tr class="' + (r['Status'] === 'Superseded' ? 'sup' : '') + '"><td><input type="checkbox" class="sel" checked data-id="' + esc(r['File ID']) + '"></td>' +
+  t.innerHTML = '<tr><th><input type="checkbox" id="selAll" checked title="Select all"></th><th>Submitted</th><th>Course</th><th>Lecturer</th><th>Department</th><th>Year · Sem</th><th>Topics / Qs</th><th>Marking guide</th><th>Status</th><th></th></tr>' +
+    rows.map(r => '<tr class="' + (r['Status'] === 'Superseded' ? 'sup' : '') + '"><td><input type="checkbox" class="sel" checked data-id="' + esc(r['File ID']) + '" data-gid="' + esc(r['Marking Guide File ID'] || '') + '"></td>' +
       '<td>' + esc(r['Submitted At']) + '<div class="muted">' + esc(r['Reference']) + '</div></td>' +
       '<td><b>' + esc(r['Course Code']) + '</b><div>' + esc(r['Course Title']) + '</div></td>' +
       '<td>' + esc(r['Lecturer']) + (r['Lecturer Email'] ? '<div class="muted">' + esc(r['Lecturer Email']) + '</div>' : '') + '</td>' +
       '<td>' + esc(r['Department']) + '</td><td>' + esc(r['Academic Year']) + ' · ' + esc(r['Semester']) + '</td>' +
       '<td>' + esc(r['Topics']) + ' / ' + esc(r['Questions']) + '</td>' +
+      '<td>' + (r['Marking Guide File ID'] ? esc(r['Marking Guide Answers']) + ' answers<div><button class="sm dl" data-id="' + esc(r['Marking Guide File ID']) + '">Download</button></div>' : '<span class="muted">none</span>') + '</td>' +
       '<td><span class="tag ' + (r['Status'] === 'Latest' ? 'ok' : 'warn') + '">' + esc(r['Status']) + '</span></td>' +
       '<td><button class="sm dl" data-id="' + esc(r['File ID']) + '">Download</button></td></tr>').join('');
   document.getElementById('selAll').onchange = e => t.querySelectorAll('.sel').forEach(c => c.checked = e.target.checked);
@@ -734,7 +839,7 @@ function drawSubs() {
 document.getElementById('refreshBtn').onclick = async e => { const b = e.currentTarget; busy(b, true, 'Refreshing…'); try { await loadSubs(); } catch (err) { dashStatus.className = 'status err'; dashStatus.textContent = err.message; } busy(b, false); };
 document.getElementById('logoutBtn').onclick = () => { gs('adminLogout', adminToken).catch(() => {}); signedOut(''); };
 document.getElementById('zipBtn').onclick = async e => {
-  const b = e.currentTarget; const ids = Array.from(document.querySelectorAll('#subTbl .sel:checked')).map(c => c.dataset.id).filter(Boolean);
+  const b = e.currentTarget; const ids = Array.from(document.querySelectorAll('#subTbl .sel:checked')).flatMap(c => [c.dataset.id, c.dataset.gid]).filter(Boolean);
   dashStatus.textContent = '';
   if (!ids.length) { dashStatus.className = 'status err'; dashStatus.textContent = 'Tick at least one submission to download.'; return; }
   busy(b, true, 'Preparing ZIP (' + ids.length + ')…');
