@@ -14,6 +14,7 @@ Two tabs on one link:
 
 LECTURER: VERIFY & SUBMIT
   1. Choose the completed Question Submission Form (.docx). It is checked in the browser.
+     Then upload the marking guide (.docx); its answers must equal the number of questions.
   2. Fix any errors shown, then tick the two Head of Department moderation boxes.
   3. Press "Submit to the Question Bank" (unlocks only when the form passes every check
      and both boxes are ticked). An optional email can be recorded.
@@ -36,6 +37,10 @@ Verification rules
   * At least 9 complete topics and at least "Total Topics Covered" (more allowed, fewer not)
   * Each topic: a name, no duplicate names, exactly 5 questions, Q1 labelled "(Compulsory)",
     marks on every question, no placeholder text, no question repeated word-for-word
+  * At least 500 questions in total (i.e. at least 100 complete topics of 5)
+  * A marking guide (.docx) is uploaded with the form, and its number of answers equals the
+    number of questions (tables headed "# | Answer | Marks", one block per topic, same order).
+    The guide is stored next to the form and listed/downloadable in the Admin tab.
   * Both HoD moderation boxes ticked
   To change the numbers, edit CONFIG at the top of the <script> in Index.html.
 
